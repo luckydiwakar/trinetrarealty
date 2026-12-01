@@ -1,0 +1,353 @@
+/* MAIN NAVBAR - PropertyPistol Inspired Crisp White Sticky Bar */
+.navbar {
+  width: 100%;
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(14px);
+  border-bottom: 1px solid #e9edf2;
+  position: sticky;
+  top: 0;
+  z-index: 1000;
+  transition: box-shadow 0.25s ease, background 0.25s ease;
+}
+
+.navbar-scrolled {
+  background: rgba(255, 255, 255, 0.99);
+  box-shadow: 0 8px 28px rgba(15, 23, 42, 0.08);
+}
+
+.navbar-container {
+  max-width: 1380px;
+  min-height: 76px;
+  margin: auto;
+  padding: 0 4%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+/* LOGO */
+.navbar-logo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-decoration: none;
+  flex-shrink: 0;
+}
+
+.navbar-logo-badge {
+  border: 1px solid rgba(201, 162, 77, 0.45);
+  border-radius: 10px;
+  padding: 4px 9px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 12px rgba(19, 41, 34, 0.14);
+  transition: transform 0.25s ease;
+}
+
+.navbar-logo:hover .navbar-logo-badge {
+  transform: scale(1.03);
+}
+
+.navbar-logo img {
+  width: 50px;
+  height: 40px;
+  object-fit: contain;
+  display: block;
+}
+
+.navbar-brand-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+
+.navbar-brand-text strong {
+  color: #132922;
+  font-family: var(--font-serif);
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: 1.2px;
+}
+
+.navbar-brand-text span {
+  color: #9e7b2f;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1.3px;
+  text-transform: uppercase;
+  margin-top: 2px;
+}
+
+/* NAVIGATION LINKS */
+.navbar-links {
+  display: flex;
+  align-items: center;
+  gap: 26px;
+}
+
+.navbar-links a {
+  color: #374151;
+  text-decoration: none;
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+  position: relative;
+  transition: color 0.2s ease;
+  white-space: nowrap;
+}
+
+.navbar-links a::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: -6px;
+  width: 0;
+  height: 2px;
+  background: #c9a24d;
+  border-radius: 999px;
+  transition: width 0.25s ease;
+}
+
+.navbar-links a:hover {
+  color: #132922;
+}
+
+.navbar-links a:hover::after {
+  width: 100%;
+}
+
+.mobile-nav-actions {
+  display: none;
+}
+
+/* RIGHT ACTIONS */
+.navbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.search-button {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: #f5f7fa;
+  border: 1px solid #e2e7ef;
+  color: #132922;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.22s ease;
+}
+
+.search-button:hover {
+  background: #132922;
+  border-color: #132922;
+  color: #e2c57e;
+}
+
+.navbar-phone {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #faf6ee;
+  border: 1px solid #e9dfc9;
+  color: #132922;
+  text-decoration: none;
+  font-size: 12.5px;
+  font-weight: 700;
+  transition: all 0.2s ease;
+  white-space: nowrap;
+}
+
+.navbar-phone svg {
+  color: #9e7b2f;
+}
+
+.navbar-phone:hover {
+  border-color: #c9a24d;
+  background: #f5ecda;
+}
+
+.navbar-admin-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 8px 11px;
+  border-radius: 8px;
+  border: 1px solid #e2e7ef;
+  color: #4b5563;
+  text-decoration: none;
+  font-size: 12px;
+  font-weight: 600;
+  transition: all 0.2s ease;
+  white-space: nowrap;
+}
+
+.navbar-admin-link:hover {
+  border-color: #132922;
+  color: #132922;
+  background: #f8fafc;
+}
+
+/* EXPLORE BUTTON */
+.navbar-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 18px;
+  background: #132922;
+  color: #ffffff;
+  text-decoration: none;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  border: 1px solid #132922;
+  border-radius: 8px;
+  transition: all 0.22s ease;
+  white-space: nowrap;
+}
+
+.navbar-cta:hover {
+  background: #c9a24d;
+  border-color: #c9a24d;
+  color: #111111;
+  transform: translateY(-1px);
+  box-shadow: 0 8px 20px rgba(201, 162, 77, 0.28);
+}
+
+/* MOBILE MENU BUTTON */
+.mobile-menu {
+  display: none;
+  background: #f5f7fa;
+  border: 1px solid #e2e7ef;
+  border-radius: 8px;
+  padding: 8px;
+  color: #132922;
+  cursor: pointer;
+}
+
+/* TABLET */
+@media (max-width: 1180px) {
+  .navbar-phone {
+    display: none;
+  }
+
+  .navbar-links {
+    gap: 18px;
+  }
+}
+
+/* MOBILE */
+@media (max-width: 920px) {
+  .navbar-container {
+    min-height: 70px;
+    padding: 0 4.5%;
+  }
+
+  .navbar-logo img {
+    width: 44px;
+    height: 36px;
+  }
+
+  .navbar-brand-text strong {
+    font-size: 16px;
+  }
+
+  .navbar-actions {
+    display: none;
+  }
+
+  .mobile-menu {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .navbar-links {
+    display: none;
+    position: absolute;
+    top: 70px;
+    left: 0;
+    width: 100%;
+    padding: 20px 5% 24px;
+    background: #ffffff;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 16px;
+    border-top: 1px solid #e9edf2;
+    border-bottom: 1px solid #e9edf2;
+    box-shadow: 0 20px 40px rgba(15, 23, 42, 0.12);
+  }
+
+  .navbar-links.active {
+    display: flex;
+  }
+
+  .navbar-links a {
+    font-size: 15px;
+    width: 100%;
+    padding: 4px 0;
+  }
+
+  .mobile-nav-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: 100%;
+    padding-top: 14px;
+    border-top: 1px solid #eef1f5;
+  }
+
+  .mobile-search-btn,
+  .mobile-call-btn,
+  .mobile-enquire-btn,
+  .mobile-admin-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+    padding: 11px 16px;
+    border-radius: 8px;
+    font-size: 13px !important;
+    font-weight: 700 !important;
+    text-decoration: none;
+    cursor: pointer;
+    font-family: inherit;
+  }
+
+  .mobile-search-btn {
+    background: #f5f7fa;
+    border: 1px solid #e2e7ef;
+    color: #132922;
+  }
+
+  .mobile-call-btn {
+    border: 1px solid #d5c7a7;
+    background: #faf6ee;
+    color: #132922 !important;
+  }
+
+  .mobile-enquire-btn {
+    background: #132922;
+    color: #ffffff !important;
+  }
+
+  .mobile-admin-btn {
+    border: 1px solid #e2e7ef;
+    background: #ffffff;
+    color: #4b5563 !important;
+  }
+
+  .mobile-call-btn::after,
+  .mobile-enquire-btn::after,
+  .mobile-admin-btn::after {
+    display: none !important;
+  }
+}
