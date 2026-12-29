@@ -196,7 +196,11 @@ function AdminEnquiries() {
                     >
                       <Calendar size={12} />
                       {enq.created_at
-                        ? new Date(`${enq.created_at}Z`).toLocaleDateString("en-IN", {
+                        ? new Date(
+                            enq.created_at.includes("T") || enq.created_at.endsWith("Z")
+                              ? enq.created_at
+                              : `${enq.created_at}Z`
+                          ).toLocaleDateString("en-IN", {
                             day: "2-digit",
                             month: "short",
                             year: "numeric",

@@ -92,7 +92,7 @@
   overflow-x: auto;
   scroll-snap-type: x mandatory;
   scroll-behavior: smooth;
-  padding: 6px 2px 18px;
+  padding: 12px 6px 22px;
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
 }
@@ -137,16 +137,34 @@
   border-radius: 16px;
   overflow: hidden;
   box-shadow: 0 8px 24px rgba(15, 23, 42, 0.05);
-  transition: transform 0.26s ease, box-shadow 0.26s ease, border-color 0.26s ease;
+  transition:
+    transform 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.42s ease,
+    border-color 0.35s ease,
+    opacity 0.35s ease,
+    filter 0.35s ease;
   display: flex;
   flex-direction: column;
   min-width: 0;
 }
 
-.property-card:hover {
-  transform: translateY(-5px);
-  border-color: #d4c49f;
-  box-shadow: 0 20px 44px rgba(15, 23, 42, 0.11);
+.property-card:hover,
+.property-card:focus-within {
+  transform: translateY(-6px) scale(1.022);
+  border-color: #c9a24d;
+  box-shadow:
+    0 24px 52px rgba(15, 23, 42, 0.16),
+    0 0 0 1px rgba(201, 162, 77, 0.55);
+  z-index: 2;
+}
+
+@media (hover: hover) and (min-width: 1081px) {
+  .property-carousel-track:has(.property-card:hover, .property-card:focus-within)
+    .property-card:not(:hover):not(:focus-within) {
+    opacity: 0.76;
+    transform: scale(0.975);
+    filter: saturate(0.88);
+  }
 }
 
 .property-image {

@@ -1,106 +1,49 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { DatabaseSync } from "node:sqlite";
+import { MongoClient } from "mongodb";
 import { hashPassword } from "./auth.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const DATA_DIR = path.join(__dirname, "data");
-const DB_PATH = path.join(DATA_DIR, "trinetra.sqlite");
 
-fs.mkdirSync(DATA_DIR, { recursive: true });
+function loadDotEnvFiles() {
+  const candidates = [
+    path.join(__dirname, ".env"),
+    path.join(__dirname, "..", ".env"),
+  ];
+  for (const envPath of candidates) {
+    if (!fs.existsSync(envPath)) continue;
+    try {
+      const content = fs.readFileSync(envPath, "utf8");
+      for (const line of content.split(/\r?\n/)) {
+        const trimmed = line.trim();
+        if (!trimmed || trimmed.startsWith("#")) continue;
+        const eqIdx = trimmed.indexOf("=");
+        if (eqIdx === -1) continue;
+        const key = trimmed.slice(0, eqIdx).trim();
+        let val = trimmed.slice(eqIdx + 1).trim();
+        if (
+          (val.startsWith('"') && val.endsWith('"')) ||
+          (val.startsWith("'") && val.endsWith("'"))
+        ) {
+          val = val.slice(1, -1);
+        }
+        if (key && process.env[key] === undefined) {
+          process.env[key] = val;
+        }
+      }
+    } catch {
+      // Ignore unreadable local .env files
+    }
+  }
+}
 
-export const db = new DatabaseSync(DB_PATH);
-db.exec("PRAGMA journal_mode = WAL;");
-db.exec("PRAGMA foreign_keys = ON;");
+loadDotEnvFiles();
 
-function createTables() {
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS admins (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      username TEXT NOT NULL UNIQUE,
-      email TEXT NOT NULL UNIQUE,
-      full_name TEXT NOT NULL,
-      phone TEXT DEFAULT '',
-      role TEXT DEFAULT 'Administrator',
-      password_hash TEXT NOT NULL,
-      password_salt TEXT NOT NULL,
-      created_at TEXT DEFAULT (datetime('now')),
-      updated_at TEXT DEFAULT (datetime('now'))
-    );
+export const DB_NAME = (process.env.MONGODB_DB_NAME || "trinetra").trim() || "trinetra";
 
-    CREATE TABLE IF NOT EXISTS properties (
-      id TEXT PRIMARY KEY,
-      slug TEXT NOT NULL UNIQUE,
-      name TEXT NOT NULL,
-      subtitle TEXT DEFAULT '',
-      developer TEXT DEFAULT '',
-      city TEXT NOT NULL,
-      locality TEXT DEFAULT '',
-      location TEXT NOT NULL,
-      full_address TEXT DEFAULT '',
-      category TEXT NOT NULL,
-      listing_type TEXT NOT NULL DEFAULT 'Buy',
-      search_types_json TEXT NOT NULL DEFAULT '[]',
-      status TEXT DEFAULT 'Available',
-      availability_status TEXT NOT NULL DEFAULT 'Active',
-      is_available INTEGER NOT NULL DEFAULT 1,
-      featured INTEGER NOT NULL DEFAULT 0,
-      price TEXT NOT NULL,
-      price_numeric_cr REAL DEFAULT 0,
-      price_max_cr REAL DEFAULT 0,
-      price_note TEXT DEFAULT '',
-      area TEXT DEFAULT '',
-      project_area TEXT DEFAULT '',
-      bedrooms TEXT DEFAULT '',
-      bathrooms TEXT DEFAULT '',
-      furnishing_status TEXT DEFAULT '',
-      total_units_label TEXT DEFAULT 'Configuration',
-      total_units_value TEXT DEFAULT '',
-      rera TEXT DEFAULT '',
-      image TEXT DEFAULT '',
-      images_json TEXT NOT NULL DEFAULT '[]',
-      short_description TEXT DEFAULT '',
-      full_description TEXT DEFAULT '',
-      highlights_json TEXT NOT NULL DEFAULT '[]',
-      location_advantages_json TEXT NOT NULL DEFAULT '[]',
-      specs_json TEXT NOT NULL DEFAULT '[]',
-      created_at TEXT DEFAULT (datetime('now')),
-      updated_at TEXT DEFAULT (datetime('now'))
-    );
-
-    CREATE TABLE IF NOT EXISTS enquiries (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      name TEXT NOT NULL,
-      phone TEXT NOT NULL,
-      email TEXT DEFAULT '',
-      property_id TEXT DEFAULT '',
-      property_name TEXT NOT NULL,
-      message TEXT DEFAULT '',
-      source TEXT DEFAULT 'Website Contact Form',
-      status TEXT NOT NULL DEFAULT 'New',
-      admin_notes TEXT DEFAULT '',
-      created_at TEXT DEFAULT (datetime('now')),
-      updated_at TEXT DEFAULT (datetime('now'))
-    );
-
-    CREATE TABLE IF NOT EXISTS testimonials (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      name TEXT NOT NULL,
-      role TEXT NOT NULL,
-      initials TEXT NOT NULL,
-      photo TEXT DEFAULT '',
-      rating INTEGER NOT NULL DEFAULT 5,
-      review TEXT NOT NULL,
-      created_at TEXT DEFAULT (datetime('now'))
-    );
-
-    CREATE TABLE IF NOT EXISTS newsletter_subscribers (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      email TEXT NOT NULL UNIQUE,
-      created_at TEXT DEFAULT (datetime('now'))
-    );
-  `);
+export function getMongoUri() {
+  return (process.env.MONGODB_URI || process.env.MONGO_URI || "").trim();
 }
 
 const INITIAL_PROPERTIES = [
@@ -477,148 +420,178 @@ const INITIAL_TESTIMONIALS = [
   },
 ];
 
-function seedDatabase() {
-  const adminCount = db.prepare("SELECT COUNT(*) AS cnt FROM admins").get().cnt;
+// Cache MongoDB client/db across warm serverless invocations
+const globalState = globalThis.__trinetraMongoState || {
+  client: null,
+  db: null,
+  initPromise: null,
+};
+globalThis.__trinetraMongoState = globalState;
+
+export async function getNextSequence(db, name) {
+  const result = await db.collection("counters").findOneAndUpdate(
+    { _id: name },
+    { $inc: { seq: 1 } },
+    { upsert: true, returnDocument: "after" }
+  );
+  return result?.seq || result?.value?.seq || 1;
+}
+
+async function ensureIndexes(db) {
+  await Promise.all([
+    db.collection("admins").createIndex({ id: 1 }, { unique: true }),
+    db.collection("admins").createIndex({ email: 1 }, { unique: true }),
+    db.collection("admins").createIndex({ username: 1 }, { unique: true }),
+    db.collection("properties").createIndex({ id: 1 }, { unique: true }),
+    db.collection("properties").createIndex({ slug: 1 }, { unique: true }),
+    db.collection("properties").createIndex({ featured: -1, createdAt: -1 }),
+    db.collection("enquiries").createIndex({ id: 1 }, { unique: true }),
+    db.collection("enquiries").createIndex({ created_at: -1 }),
+    db.collection("testimonials").createIndex({ id: 1 }, { unique: true }),
+    db.collection("newsletter_subscribers").createIndex({ email: 1 }, { unique: true }),
+    db.collection("uploads").createIndex({ filename: 1 }, { unique: true }),
+  ]);
+}
+
+async function seedDatabase(db) {
+  const now = new Date().toISOString();
+
+  const adminCount = await db.collection("admins").countDocuments();
   if (adminCount === 0) {
-    const email = process.env.ADMIN_EMAIL || "admin@trinetrarealty.com";
-    const username = process.env.ADMIN_USERNAME || "admin";
+    const email = (process.env.ADMIN_EMAIL || "admin@trinetrarealty.com").trim().toLowerCase();
+    const username = (process.env.ADMIN_USERNAME || "admin").trim().toLowerCase();
     const password = process.env.ADMIN_PASSWORD || "Trinetra@2026";
     const { hash, salt } = hashPassword(password);
+    const id = await getNextSequence(db, "admins");
 
-    db.prepare(`
-      INSERT INTO admins (username, email, full_name, phone, role, password_hash, password_salt)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
-    `).run(username, email, "Trinetra Admin", "+91 91862 21008", "Principal Administrator", hash, salt);
+    await db.collection("admins").insertOne({
+      id,
+      username,
+      email,
+      full_name: "Trinetra Admin",
+      phone: "+91 91862 21008",
+      role: "Principal Administrator",
+      password_hash: hash,
+      password_salt: salt,
+      created_at: now,
+      updated_at: now,
+    });
   }
 
-  const propCount = db.prepare("SELECT COUNT(*) AS cnt FROM properties").get().cnt;
+  const propCount = await db.collection("properties").countDocuments();
   if (propCount === 0) {
-    const insertProp = db.prepare(`
-      INSERT INTO properties (
-        id, slug, name, subtitle, developer, city, locality, location, full_address,
-        category, listing_type, search_types_json, status, availability_status, is_available,
-        featured, price, price_numeric_cr, price_max_cr, price_note, area, project_area,
-        bedrooms, bathrooms, furnishing_status, total_units_label, total_units_value, rera,
-        image, images_json, short_description, full_description,
-        highlights_json, location_advantages_json, specs_json
-      ) VALUES (
-        ?, ?, ?, ?, ?, ?, ?, ?, ?,
-        ?, ?, ?, ?, ?, ?,
-        ?, ?, ?, ?, ?, ?, ?,
-        ?, ?, ?, ?, ?, ?,
-        ?, ?, ?, ?,
-        ?, ?, ?
-      )
-    `);
-
-    for (const p of INITIAL_PROPERTIES) {
-      insertProp.run(
-        p.id,
-        p.slug,
-        p.name,
-        p.subtitle,
-        p.developer,
-        p.city,
-        p.locality,
-        p.location,
-        p.fullAddress,
-        p.category,
-        p.listingType,
-        JSON.stringify(p.searchTypes),
-        p.status,
-        p.availabilityStatus,
-        p.isAvailable ? 1 : 0,
-        p.featured ? 1 : 0,
-        p.price,
-        p.priceNumericCr,
-        p.priceMaxCr,
-        p.priceNote,
-        p.area,
-        p.projectArea,
-        p.bedrooms,
-        p.bathrooms,
-        p.furnishingStatus,
-        p.totalUnitsLabel,
-        p.totalUnitsValue,
-        p.rera,
-        p.image,
-        JSON.stringify(p.images),
-        p.shortDescription,
-        p.fullDescription,
-        JSON.stringify(p.highlights),
-        JSON.stringify(p.locationAdvantages),
-        JSON.stringify(p.specs)
-      );
-    }
+    await db.collection("properties").insertMany(
+      INITIAL_PROPERTIES.map((p) => ({
+        ...p,
+        createdAt: now,
+        updatedAt: now,
+      }))
+    );
   }
 
-  const testCount = db.prepare("SELECT COUNT(*) AS cnt FROM testimonials").get().cnt;
+  const testCount = await db.collection("testimonials").countDocuments();
   if (testCount === 0) {
-    const insertTest = db.prepare(`
-      INSERT INTO testimonials (name, role, initials, photo, rating, review)
-      VALUES (?, ?, ?, ?, ?, ?)
-    `);
+    const docs = [];
     for (const t of INITIAL_TESTIMONIALS) {
-      insertTest.run(t.name, t.role, t.initials, t.photo, t.rating, t.review);
+      const id = await getNextSequence(db, "testimonials");
+      docs.push({
+        id,
+        ...t,
+        created_at: now,
+      });
     }
+    await db.collection("testimonials").insertMany(docs);
   }
 }
 
-export function initDatabase() {
-  createTables();
-  seedDatabase();
+export async function getDb() {
+  if (globalState.db) {
+    return globalState.db;
+  }
+
+  const uri = getMongoUri();
+  if (!uri) {
+    const err = new Error(
+      "MONGODB_URI is not configured. Please set MONGODB_URI to connect to the 'trinetra' MongoDB database."
+    );
+    err.statusCode = 503;
+    throw err;
+  }
+
+  if (!globalState.initPromise) {
+    globalState.initPromise = (async () => {
+      const client = new MongoClient(uri, {
+        maxPoolSize: 10,
+        minPoolSize: 0,
+        maxIdleTimeMS: 30000,
+        connectTimeoutMS: 10000,
+        serverSelectionTimeoutMS: 10000,
+      });
+      await client.connect();
+      const db = client.db(DB_NAME);
+      await ensureIndexes(db);
+      await seedDatabase(db);
+      globalState.client = client;
+      globalState.db = db;
+      return db;
+    })().catch((err) => {
+      globalState.initPromise = null;
+      globalState.client = null;
+      globalState.db = null;
+      throw err;
+    });
+  }
+
+  return globalState.initPromise;
 }
 
-export function serializeProperty(row) {
-  if (!row) return null;
-  const safeParse = (str, fallback) => {
-    try {
-      return JSON.parse(str);
-    } catch {
-      return fallback;
-    }
-  };
-  const images = safeParse(row.images_json, []);
-  const mainImage = row.image || images[0] || "";
+export async function initDatabase() {
+  return getDb();
+}
+
+export function serializeProperty(doc) {
+  if (!doc) return null;
+  const images = Array.isArray(doc.images) ? doc.images : [];
+  const mainImage = doc.image || images[0] || "";
   const normalizedImages = images.length > 0 ? images : mainImage ? [mainImage] : [];
 
   return {
-    id: row.id,
-    slug: row.slug,
-    name: row.name,
-    subtitle: row.subtitle,
-    developer: row.developer,
-    city: row.city,
-    locality: row.locality,
-    location: row.location,
-    fullAddress: row.full_address || row.location,
-    category: row.category,
-    listingType: row.listing_type || "Buy",
-    searchTypes: safeParse(row.search_types_json, []),
-    status: row.status,
-    availabilityStatus: row.availability_status || "Active",
-    isAvailable: Boolean(row.is_available),
-    featured: Boolean(row.featured),
-    price: row.price,
-    priceNumericCr: Number(row.price_numeric_cr || 0),
-    priceMaxCr: Number(row.price_max_cr || 0),
-    priceNote: row.price_note,
-    area: row.area,
-    projectArea: row.project_area,
-    bedrooms: row.bedrooms,
-    bathrooms: row.bathrooms,
-    furnishingStatus: row.furnishing_status,
-    totalUnitsLabel: row.total_units_label,
-    totalUnitsValue: row.total_units_value,
-    rera: row.rera,
+    id: doc.id,
+    slug: doc.slug,
+    name: doc.name,
+    subtitle: doc.subtitle || "",
+    developer: doc.developer || "",
+    city: doc.city || "",
+    locality: doc.locality || "",
+    location: doc.location || "",
+    fullAddress: doc.fullAddress || doc.location || "",
+    category: doc.category || "",
+    listingType: doc.listingType || "Buy",
+    searchTypes: Array.isArray(doc.searchTypes) ? doc.searchTypes : [],
+    status: doc.status || "",
+    availabilityStatus: doc.availabilityStatus || "Active",
+    isAvailable: doc.isAvailable !== undefined ? Boolean(doc.isAvailable) : true,
+    featured: Boolean(doc.featured),
+    price: doc.price || "",
+    priceNumericCr: Number(doc.priceNumericCr || 0),
+    priceMaxCr: Number(doc.priceMaxCr || 0),
+    priceNote: doc.priceNote || "",
+    area: doc.area || "",
+    projectArea: doc.projectArea || "",
+    bedrooms: doc.bedrooms || "",
+    bathrooms: doc.bathrooms || "",
+    furnishingStatus: doc.furnishingStatus || "",
+    totalUnitsLabel: doc.totalUnitsLabel || "Configuration",
+    totalUnitsValue: doc.totalUnitsValue || "",
+    rera: doc.rera || "",
     image: mainImage,
     images: normalizedImages,
-    shortDescription: row.short_description,
-    fullDescription: row.full_description,
-    highlights: safeParse(row.highlights_json, []),
-    locationAdvantages: safeParse(row.location_advantages_json, []),
-    specs: safeParse(row.specs_json, []),
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
+    shortDescription: doc.shortDescription || "",
+    fullDescription: doc.fullDescription || "",
+    highlights: Array.isArray(doc.highlights) ? doc.highlights : [],
+    locationAdvantages: Array.isArray(doc.locationAdvantages) ? doc.locationAdvantages : [],
+    specs: Array.isArray(doc.specs) ? doc.specs : [],
+    createdAt: doc.createdAt || null,
+    updatedAt: doc.updatedAt || null,
   };
 }

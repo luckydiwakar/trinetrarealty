@@ -11,16 +11,33 @@ function getJwtSecret() {
   if (process.env.JWT_SECRET && process.env.JWT_SECRET.length >= 16) {
     return process.env.JWT_SECRET;
   }
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  if (fs.existsSync(SECRET_FILE)) {
-    return fs.readFileSync(SECRET_FILE, "utf8").trim();
+
+  const mongoSeed = process.env.MONGODB_URI || process.env.MONGO_URI || "";
+  if (mongoSeed) {
+    // Deterministic fallback derived from MONGODB_URI so serverless cold starts
+    // keep issued JWTs valid even before a dedicated JWT_SECRET env var is set.
+    return crypto
+      .createHmac("sha256", "trinetra-realty-jwt-fallback-v1")
+      .update(mongoSeed)
+      .digest("hex");
   }
-  const generated = crypto.randomBytes(48).toString("hex");
-  fs.writeFileSync(SECRET_FILE, generated, { encoding: "utf8", mode: 0o600 });
-  return generated;
+
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    if (fs.existsSync(SECRET_FILE)) {
+      return fs.readFileSync(SECRET_FILE, "utf8").trim();
+    }
+    const generated = crypto.randomBytes(48).toString("hex");
+    fs.writeFileSync(SECRET_FILE, generated, { encoding: "utf8", mode: 0o600 });
+    return generated;
+  } catch {
+    return crypto
+      .createHash("sha256")
+      .update("trinetra-dev-fallback-secret-change-in-prod")
+      .digest("hex");
+  }
 }
 
-const JWT_SECRET = getJwtSecret();
 export const SESSION_COOKIE_NAME = "trinetra_admin_token";
 
 export function hashPassword(password, salt = crypto.randomBytes(16).toString("hex")) {
@@ -51,6 +68,7 @@ function base64UrlDecode(str) {
 }
 
 export function signToken(payload, expiresInSeconds = 60 * 60 * 24 * 7) {
+  const secret = getJwtSecret();
   const header = base64UrlEncode(JSON.stringify({ alg: "HS256", typ: "JWT" }));
   const now = Math.floor(Date.now() / 1000);
   const body = base64UrlEncode(
@@ -62,7 +80,7 @@ export function signToken(payload, expiresInSeconds = 60 * 60 * 24 * 7) {
   );
   const data = `${header}.${body}`;
   const sig = crypto
-    .createHmac("sha256", JWT_SECRET)
+    .createHmac("sha256", secret)
     .update(data)
     .digest("base64")
     .replace(/=/g, "")
@@ -77,8 +95,9 @@ export function verifyToken(token) {
   if (parts.length !== 3) return null;
   const [header, body, sig] = parts;
   const data = `${header}.${body}`;
+  const secret = getJwtSecret();
   const expectedSig = crypto
-    .createHmac("sha256", JWT_SECRET)
+    .createHmac("sha256", secret)
     .update(data)
     .digest("base64")
     .replace(/=/g, "")

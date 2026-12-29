@@ -287,14 +287,16 @@
 }
 
 .locations-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  display: flex;
   gap: 20px;
+  align-items: stretch;
 }
 
 .location-card {
   position: relative;
-  height: 300px;
+  flex: 1 1 0;
+  min-width: 0;
+  height: 330px;
   border-radius: 16px;
   overflow: hidden;
   border: none;
@@ -304,17 +306,48 @@
   display: block;
   width: 100%;
   box-shadow: 0 10px 26px rgba(15, 23, 42, 0.1);
+  transition:
+    flex 0.55s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.4s cubic-bezier(0.22, 1, 0.36, 1),
+    filter 0.4s ease,
+    opacity 0.4s ease,
+    box-shadow 0.4s ease;
 }
 
 .location-card img {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transition: transform 0.55s ease;
+  transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.location-card:hover img {
+.location-card:hover img,
+.location-card:focus-visible img {
   transform: scale(1.08);
+}
+
+.location-card:focus-visible {
+  outline: none;
+}
+
+@media (min-width: 1121px) {
+  .locations-grid:has(.location-card:hover, .location-card:focus-visible)
+    .location-card:not(:hover):not(:focus-visible) {
+    flex: 0.72 1 0;
+    filter: brightness(0.76) saturate(0.84);
+    opacity: 0.88;
+  }
+
+  .locations-grid .location-card:hover,
+  .locations-grid .location-card:focus-visible {
+    flex: 1.9 1 0;
+    filter: brightness(1.04);
+    opacity: 1;
+    box-shadow:
+      0 24px 50px rgba(15, 23, 42, 0.24),
+      0 0 0 1.5px rgba(201, 162, 77, 0.75);
+    z-index: 2;
+  }
 }
 
 .location-overlay {
@@ -406,13 +439,28 @@
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid rgba(201, 162, 77, 0.25);
   border-radius: 14px;
-  transition: transform 0.25s ease, border-color 0.25s ease, background 0.25s ease;
+  transition:
+    transform 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.3s ease,
+    background 0.3s ease,
+    opacity 0.35s ease,
+    box-shadow 0.38s ease;
 }
 
-.feature-card:hover {
-  transform: translateY(-4px);
+.feature-card:hover,
+.feature-card:focus-within {
+  transform: translateY(-5px) scale(1.02);
   border-color: #c9a24d;
-  background: rgba(255, 255, 255, 0.07);
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: 0 18px 38px rgba(0, 0, 0, 0.28);
+}
+
+@media (hover: hover) and (min-width: 1081px) {
+  .features-grid:has(.feature-card:hover, .feature-card:focus-within)
+    .feature-card:not(:hover):not(:focus-within) {
+    opacity: 0.72;
+    transform: scale(0.98);
+  }
 }
 
 .feature-icon {
@@ -545,7 +593,7 @@
   overflow-x: auto;
   scroll-snap-type: x mandatory;
   scroll-behavior: smooth;
-  padding: 4px 2px 14px;
+  padding: 10px 6px 18px;
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
 }
@@ -562,14 +610,29 @@
   border-radius: 16px;
   padding: 26px;
   box-shadow: 0 6px 20px rgba(15, 23, 42, 0.04);
-  transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease;
+  transition:
+    transform 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.38s ease,
+    border-color 0.3s ease,
+    opacity 0.35s ease,
+    background 0.3s ease;
 }
 
-.testimonial-card:hover {
-  transform: translateY(-4px);
+.testimonial-card:hover,
+.testimonial-card:focus-within {
+  transform: translateY(-5px) scale(1.018);
   background: #ffffff;
-  border-color: #d9cca9;
-  box-shadow: 0 16px 34px rgba(15, 23, 42, 0.08);
+  border-color: #c9a24d;
+  box-shadow: 0 20px 42px rgba(15, 23, 42, 0.11);
+  z-index: 2;
+}
+
+@media (hover: hover) and (min-width: 1081px) {
+  .testimonial-carousel-track:has(.testimonial-card:hover, .testimonial-card:focus-within)
+    .testimonial-card:not(:hover):not(:focus-within) {
+    opacity: 0.74;
+    transform: scale(0.98);
+  }
 }
 
 .testimonial-header {
