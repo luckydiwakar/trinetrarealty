@@ -42,8 +42,37 @@ loadDotEnvFiles();
 
 export const DB_NAME = (process.env.MONGODB_DB_NAME || "trinetra").trim() || "trinetra";
 
+export function normalizeMongoUri(rawUri) {
+  const uri = String(rawUri || "").trim();
+  if (!uri) return "";
+  const schemeIdx = uri.indexOf("://");
+  if (schemeIdx === -1) return uri;
+
+  const scheme = uri.slice(0, schemeIdx + 3);
+  const rest = uri.slice(schemeIdx + 3);
+  const pathStart = rest.indexOf("/");
+  const authority = pathStart === -1 ? rest : rest.slice(0, pathStart);
+  const suffix = pathStart === -1 ? "" : rest.slice(pathStart);
+
+  const lastAt = authority.lastIndexOf("@");
+  if (lastAt === -1) return uri;
+
+  const userInfo = authority.slice(0, lastAt);
+  const host = authority.slice(lastAt + 1);
+  const colonIdx = userInfo.indexOf(":");
+  if (colonIdx === -1) return uri;
+
+  const username = userInfo.slice(0, colonIdx);
+  const password = userInfo.slice(colonIdx + 1);
+
+  // Encode raw '@' inside password (e.g. Trinetra@2026 -> Trinetra%402026)
+  // while leaving already percent-encoded sequences untouched.
+  const safePassword = password.replace(/@/g, "%40");
+  return `${scheme}${username}:${safePassword}@${host}${suffix}`;
+}
+
 export function getMongoUri() {
-  return (process.env.MONGODB_URI || process.env.MONGO_URI || "").trim();
+  return normalizeMongoUri(process.env.MONGODB_URI || process.env.MONGO_URI || "");
 }
 
 const INITIAL_PROPERTIES = [
