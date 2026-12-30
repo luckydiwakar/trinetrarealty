@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import {
   ArrowLeft,
@@ -8,6 +8,7 @@ import {
   Plus,
   Star,
   ImagePlus,
+  FolderOpen,
 } from "lucide-react";
 import { api, resolveImageUrl } from "../../api/client";
 import { useToast } from "../../context/ToastContext";
@@ -62,11 +63,13 @@ function AdminPropertyForm() {
   const navigate = useNavigate();
   const { showToast } = useToast();
 
+  const fileInputRef = useRef(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(isEdit);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
   const [amenityInput, setAmenityInput] = useState("");
   const [imageUrlInput, setImageUrlInput] = useState("");
 
@@ -139,34 +142,116 @@ function AdminPropertyForm() {
     return Object.keys(nextErrors).length === 0;
   };
 
-  const handleImageUpload = async (e) => {
-    const files = Array.from(e.target.files || []);
-    if (files.length === 0) return;
+  const compressImageIfNeeded = async (file) => {
+    // Keep small files (< 1.2 MB) and animated GIFs untouched
+    if (!file || file.type === "image/gif" || file.size <= 1.2 * 1024 * 1024) {
+      return file;
+    }
 
-    const fd = new FormData();
-    files.forEach((f) => fd.append("images", f));
+    return new Promise((resolve) => {
+      const img = new Image();
+      const objectUrl = URL.createObjectURL(file);
+      img.onload = () => {
+        URL.revokeObjectURL(objectUrl);
+        const maxDim = 1800;
+        let { width, height } = img;
+        if (width > maxDim || height > maxDim) {
+          const ratio = Math.min(maxDim / width, maxDim / height);
+          width = Math.round(width * ratio);
+          height = Math.round(height * ratio);
+        }
+
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          resolve(file);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        const targetType = file.type === "image/png" ? "image/png" : "image/jpeg";
+        canvas.toBlob(
+          (blob) => {
+            if (!blob || blob.size >= file.size) {
+              resolve(file);
+              return;
+            }
+            const ext = targetType === "image/png" ? ".png" : ".jpg";
+            const base = file.name.replace(/\.[^.]+$/, "");
+            resolve(new File([blob], `${base}${ext}`, { type: targetType }));
+          },
+          targetType,
+          0.84
+        );
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(objectUrl);
+        resolve(file);
+      };
+      img.src = objectUrl;
+    });
+  };
+
+  const uploadSelectedFiles = async (rawFiles) => {
+    const files = Array.from(rawFiles || []).filter((f) =>
+      f.type.startsWith("image/")
+    );
+    if (files.length === 0) {
+      showToast("Please select valid image files (JPG, PNG, WEBP, or GIF).", "error");
+      return;
+    }
 
     setUploading(true);
+    let uploadedCount = 0;
+
     try {
-      const res = await api.post("/api/upload", fd, {
-        headers: { "Content-Type": "multipart/form-data" },
-      });
-      const newUrls = res.data.urls || [];
-      setForm((prev) => {
-        const merged = [...prev.images, ...newUrls];
-        return {
-          ...prev,
-          images: merged,
-          image: prev.image || merged[0] || "",
-        };
-      });
-      setErrors((prev) => ({ ...prev, images: undefined }));
-      showToast(`Uploaded ${newUrls.length} image(s) successfully.`, "success");
+      for (const originalFile of files) {
+        const prepared = await compressImageIfNeeded(originalFile);
+        const fd = new FormData();
+        fd.append("images", prepared);
+
+        const res = await api.post("/api/upload", fd);
+        const newUrls = res.data.urls || [];
+        if (newUrls.length > 0) {
+          uploadedCount += newUrls.length;
+          setForm((prev) => {
+            const merged = [...prev.images, ...newUrls];
+            return {
+              ...prev,
+              images: merged,
+              image: prev.image || merged[0] || "",
+            };
+          });
+          setErrors((prev) => ({ ...prev, images: undefined }));
+        }
+      }
+
+      if (uploadedCount > 0) {
+        showToast(`Uploaded ${uploadedCount} image(s) from your device.`, "success");
+      }
     } catch (err) {
       showToast(err.response?.data?.error || "Image upload failed.", "error");
     } finally {
       setUploading(false);
-      e.target.value = "";
+    }
+  };
+
+  const handleImageUpload = async (e) => {
+    const files = e.target.files;
+    if (files && files.length > 0) {
+      await uploadSelectedFiles(files);
+    }
+    e.target.value = "";
+  };
+
+  const handleDropFiles = async (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+    if (uploading) return;
+    if (e.dataTransfer?.files?.length) {
+      await uploadSelectedFiles(e.dataTransfer.files);
     }
   };
 
@@ -655,22 +740,53 @@ function AdminPropertyForm() {
           <div className="admin-form-section">
             <h2>Property Images *</h2>
 
-            <label className="image-upload-dropzone">
+            <div
+              className={`image-upload-dropzone ${isDragging ? "is-dragging" : ""}`}
+              onDragOver={(e) => {
+                e.preventDefault();
+                setIsDragging(true);
+              }}
+              onDragLeave={() => setIsDragging(false)}
+              onDrop={handleDropFiles}
+              onClick={() => !uploading && fileInputRef.current?.click()}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if ((e.key === "Enter" || e.key === " ") && !uploading) {
+                  e.preventDefault();
+                  fileInputRef.current?.click();
+                }
+              }}
+            >
               <input
+                ref={fileInputRef}
+                id="prop-file-upload"
                 type="file"
                 multiple
-                accept="image/*"
+                accept="image/jpeg,image/png,image/webp,image/gif,image/*"
                 onChange={handleImageUpload}
-                style={{ display: "none" }}
+                className="sr-only-file-input"
               />
               <Upload size={26} />
               <strong>
                 {uploading
-                  ? "Uploading images..."
-                  : "Click to upload multiple property images"}
+                  ? "Uploading images to database..."
+                  : "Upload images from your computer"}
               </strong>
-              <span>JPG, PNG, WEBP or GIF (max 10MB each)</span>
-            </label>
+              <span>Drag & drop here or choose JPG, PNG, WEBP, GIF files</span>
+              <button
+                type="button"
+                className="admin-secondary-btn upload-browse-btn"
+                disabled={uploading}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  fileInputRef.current?.click();
+                }}
+              >
+                <FolderOpen size={15} />
+                {uploading ? "Uploading..." : "Choose Files from System"}
+              </button>
+            </div>
 
             <div className="admin-form-group">
               <label htmlFor="prop-img-url">Or Add Image URL</label>

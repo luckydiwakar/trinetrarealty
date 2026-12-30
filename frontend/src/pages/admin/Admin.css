@@ -830,9 +830,28 @@
   margin-bottom: 14px;
 }
 
-.image-upload-dropzone:hover {
+.image-upload-dropzone:hover,
+.image-upload-dropzone.is-dragging {
   border-color: #c9a24d;
   background: #faf6ee;
+}
+
+.sr-only-file-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.upload-browse-btn {
+  margin-top: 6px;
+  padding: 8px 14px;
+  font-size: 12.5px;
 }
 
 .image-upload-dropzone svg {
